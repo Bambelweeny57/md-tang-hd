@@ -1,7 +1,7 @@
 # md-tang-hd - working notes for Claude
 
 A **Mega Drive in an FPGA** for the TV: **Sipeed Tang Nano 20K**, HDMI with sound, games from its microSD slot, and a carrier board with
-two 9 pin D joypad ports. Set up 2026-12-29; nothing is written yet. The handheld is a separate project: `../md-touch4`.
+two 9 pin D joypad ports. Set up 2026-12-29; so far only tests (see Results). The handheld is a separate project: `../md-touch4`.
 General preferences, machines and workflow (branch + compare link, commit only when asked, tell before flashing): `~/.claude/CLAUDE.md`.
 
 The user's rules (2026-12-29): **write it all ourselves**; other cores and docs only for reference. Games are never committed.
@@ -26,6 +26,19 @@ games and saves (`games/`, `.srm`, `md-touch4.cfg`): **only read it**, until the
 4. The machine in Verilator on the PC, against `md-touch4`'s emulator: same games, same pictures. Then the board.
 5. microSD and a list of games: a menu program of our own for the 68000 itself, which saves a second processor.
 6. Carrier board in KiCad.
+
+## Results so far (2026-12-27, by the PC's clock)
+- Tools: yosys / nextpnr / gowin_pack work for this board. `tools/build.sh <design> [--load]`, about 15 s for a small design; variants with
+  `DEFINES=... VARIANT=...` can be built side by side. Loading is by our own `tools/load.py` (FTDI's ftd2xx.dll, driver as Windows
+  installs it): no Zadig, SRAM only. Writing the flash is not in it yet. `tools/listen.py COM17` reads the design's serial output (pin 69).
+- SDRAM (`fpga/common/sdram.v`, `fpga/sdram`): all 8 MB good at 54 and 108 MHz, CL2, 8 clocks per word. Clock from the PLL's CLKOUTP, phase
+  steps of 22.5 degrees, word taken 3 clocks after RD (LATE = 1). Good phases: 54 MHz 5 to F and 0; 108 MHz only A, B, C (about 1.7 ns).
+  B at both, held for 48 and 32 passes without an error. The window can move with place and route: sweep again in the real design.
+  The port names O_sdram_* / IO_sdram_dq are what makes nextpnr find the pins: nothing in the .cst.
+- HDMI (`fpga/common/hdmi_tx.v`, `hdmi_phy.v`, `fpga/hdmi`): with sound, 860 x 524 (59.92 Hz) and 858 x 525, S1 switches. Checked in
+  simulation by `tools/test_hdmi.sh`. The HDMI pins need TLVDS_OBUF and LVDS25 here (ELVDS_OBUF on the 9K). On the user's TV 860 x 524 works,
+  picture and sound both good (user, 2026-12-27), so no frame buffer is needed. 858 x 525 on the TV: not reported.
+- yosys: no `final`, `expect` as names, one `output reg x = 1` per line, declare before use for iverilog.
 
 ## Carrier board (ideas)
 - Two DE-9 plugs (male, as on the console), 7 signals each. The pads run on 5 V and the FPGA's pins are not 5 V tolerant: 74LVC245s at
