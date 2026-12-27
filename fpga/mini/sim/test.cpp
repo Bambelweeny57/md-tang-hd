@@ -1,5 +1,5 @@
 // Runs mini.v: prints what it sends over serial, and saves the picture of one frame
-//   test frames file.ppm
+//   test frames file.ppm reset     reset: for so many clocks; it must make no difference
 // The program expects no exception but the interrupt (vector at 78): any other is a fault
 #include <cstdio>
 #include <cstdlib>
@@ -34,7 +34,7 @@ int main(int argc, char **argv)
         }
         was = as;
         t->clk = 1; t->eval();
-        if (n == 100) t->reset = 0;
+        if (n == atoi(argv[3])) t->reset = 0;
         if (n > (frames + 3L) * 262 * 3440) break;
     }
     FILE *f = fopen(argv[2], "wb");

@@ -8,6 +8,8 @@
 #
 # DEFINES="-DMHZ=54" VARIANT=54 tools/build.sh sdram: a variant, as build/sdram-54.fs
 #
+# SEED=2: another placement.
+#
 # Needs OSS CAD Suite in D:/Github/Tools/oss-cad-suite (or set OSS_CAD), and
 # PlatformIO's Python (or set PYTHON) for loading.
 set -e
@@ -45,7 +47,7 @@ suite yosys -q -l "$out/$name-yosys.log" \
 echo "== nextpnr: place and route"
 suite nextpnr-himbaechel -q -l "$out/$name-pnr.log" \
     --json "$out/$name.json" --write "$out/$name-pnr.json" \
-    --device GW2AR-LV18QN88C8/I7 --vopt family=GW2A-18C --vopt cst="$design.cst"
+    ${SEED:+--seed $SEED} --device GW2AR-LV18QN88C8/I7 --vopt family=GW2A-18C --vopt cst="$design.cst"
 grep -E "Max frequency for clock|Info: +(LUT4|DFF|ALU|BSRAM|OSER10|rPLL)" "$out/$name-pnr.log" | sed 's/^Info: */   /' || true
 
 echo "== gowin_pack: bitstream"

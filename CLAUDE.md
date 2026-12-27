@@ -56,6 +56,15 @@ games and saves (`games/`, `.srm`, `md-touch4.cfg`): **only read it**, until the
   It found a fault that SingleStepTests cannot (they never reset): the 68000 read its first vector as a byte, so the stack was wrong.
   54 MHz and the HDMI clock come from the one crystal: 2 HDMI lines = 1 VDP line, `sync` of `hdmi_tx.v` starts them together.
   The VDP is about 1800 of those LUTs. Block RAM is the scarce thing: without the demo's 4 there are 10 left for FM, Z80 RAM, menu and SD.
+- YM2612 (`fpga/fm`, our own; tables by `tools/fm_rom.py`): one calculator, 42 clocks for each of 24 operators, one sample in 1008 clocks.
+  About 1050 LUT4 and 350 ALU, 1 block RAM, 2 multipliers (allowed: 3000 LUTs). `tools/test_fm.py` against md-touch4's `fm.c`, sample by
+  sample: `-r 12` nonsense, `-n 30 -f 240` games (30 of 30 the same, 6.4 million samples, 8 minutes; not all games tried).
+  Not done: CSM, test register, busy flag, the first DACs' step around zero; the filter to 48 kHz (the demo takes the last sample).
+- With it `fpga/mini` plays a tune: about 7800 LUT4, 41 block RAMs (4 are the demo's), 60 MHz. Board and simulation send the same checksums
+  of picture and sound. `tools/test_mini.py` runs with two reset lengths: nothing may go on counting through reset.
+  Heard and seen on the TV by the user. `SEED=2 tools/build.sh mini` tries another placement.
+- The user's HDMI capture card ("USB3 Video", "Digital Audio Interface (USB3 Digital Audio)") passes the board's picture on to the TV and takes
+  860 x 524: record with ffmpeg's dshow (`pip install --target` imageio-ffmpeg in the scratch folder). Only the card, never webcam or microphone.
 - yosys: no `final`, `expect` as names, one `output reg x = 1` per line, declare before use for iverilog.
 
 ## Carrier board (ideas)
