@@ -32,6 +32,9 @@ name=$design${VARIANT:+-$VARIANT}
 common="$root/fpga/common"
 sources="$(ls *.v | tr '\n' ' ') $(ls "$common"/*.v | grep -v '/font\.v$' | tr '\n' ' ')"
 
+# A file "uses" names other folders of fpga/ that the design needs
+for d in $(cat uses 2>/dev/null); do sources="$sources $(ls "$root/fpga/$d"/*.v | tr '\n' ' ')"; done
+
 # The suite's own Python must not see these paths, nor ours the suite's
 suite() { PATH="$OSS_CAD/bin:$OSS_CAD/lib:$PATH" "$@"; }
 

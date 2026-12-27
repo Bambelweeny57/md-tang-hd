@@ -16,6 +16,8 @@ module hdmi_tx (
     input             clk,
     input       [9:0] h_total,
     input       [9:0] v_total,
+    input             sync,            // a change: now it should be at x = 0, y = sync_y (or tie it to 0)
+    input       [9:0] sync_y,
     input       [6:0] vic,             // 2 = standard 480p 4:3, 0 = none
     output reg  [9:0] x = 0,
     output reg  [9:0] y = 0,
@@ -26,6 +28,7 @@ module hdmi_tx (
 );
     // ---- timing ----
     reg [9:0] ht = 860, vt = 524;
+    reg [2:0] sync_d = 0;
     wire x_end = x == ht - 1;
     wire y_end = y == vt - 1;
     always @(posedge clk) begin
@@ -34,6 +37,12 @@ module hdmi_tx (
         if (x_end && y_end) begin
             ht <= h_total;
             vt <= v_total;
+        end
+        // Only if it is out by more than the uncertainty between the two clocks
+        sync_d <= {sync_d[1:0], sync};
+        if (sync_d[2] != sync_d[1] && !(y == sync_y && x < 8)) begin
+            x <= 4;
+            y <= sync_y;
         end
     end
 
