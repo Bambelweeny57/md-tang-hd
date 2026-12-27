@@ -28,6 +28,7 @@ module vdp #(
 
     output reg  [2:0] ipl = 0,
     input             iack,
+    output            zint,            // the Z80's interrupt: a line long
 
     // The picture: even lines go into one half of a buffer, odd ones into the other. Line n is
     // there from clock 3150 of its line on, until clock 1050 of the line after the next
@@ -67,6 +68,7 @@ module vdp #(
 
     wire draw = hc == DRAW_AT && line < height;
     wire six  = virq && r[1][5];
+    assign zint = line == height ? hc >= VINT_AT : line == height + 1 && hc < VINT_AT;
     always @(posedge clk) begin
         hc <= h_end ? 12'd0 : hc + 1'b1;
         if (iack) begin                                     // it clears the higher one, whichever the CPU took
