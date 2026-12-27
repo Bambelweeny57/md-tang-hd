@@ -1,7 +1,8 @@
 """Writes fpga/mini/rom.hex: the demo for the 68000 and VDP on their own, by hand.
 
 Two planes, the upper with text in a wave (scrolled line by line), the lower a pattern that
-moves up and left, and 16 balls; and a tune on the YM2612. Letters come from fpga/common/font.v.
+moves up and left, and 16 balls; a tune on the YM2612 by the 68000, and
+the Z80 with a drum on the PSG. Letters come from fpga/common/font.v.
 """
 import math
 import re
@@ -81,7 +82,7 @@ setup = [0x8F02] + dma(TILES, 0, len(tiles) * 16) + dma(PAL, 0, 64, 0x23) \
 send("setup", len(setup))
 w("20BC 6000 0003  7200")                                                   # plane B
 label("fillb"); w(f"3401 EC4A B342 0242 0003 0642 {pattern[0]:04X} 3282 5241 0C41 0800 66>fillb")
-w("6100 .sound  30BC 8174  46FC 2000")                                                   # picture and interrupt on
+w("6100 .zstart  6100 .sound  30BC 8174  46FC 2000")                                                   # picture and interrupt on
 label("main"); w("4E72 2000 60>main")
 
 label("vblank"); w("5247  20BC 7C00 0003  3807 4444  303C 00DF  3207 D241")
@@ -114,17 +115,26 @@ for n, t in enumerate(text): org(TEXT + 64 * n); put_list(f"text{n}", [0x8000 | 
 
 # ---- the tune: a note word (block and number) or 0 for each of three channels, 64 steps of 8 frames
 org(0xC00)
-label("sound"); w("49F9 00A0 4000  45F8 =voices")
+label("sound"); w("33FC 0100 00A1 1100  49F9 00A0 4000  45F8 =voices")            # without the Z80 on the bus
 label("voice"); w("301A 67>quiet  3200 E049  1881  1940 0001  60>voice")    # register, value
-label("quiet"); w("4E75")
+label("quiet"); w("33FC 0000 00A1 1100  4E75")
 label("music")
-w("3007 0240 0007 66>quiet  3007 0240 01F8  45F8 =tune  D4C0  49F9 00A0 4000  7200")
+w("3007 0240 0007 66>quiet  33FC 0100 00A1 1100  3007 0240 01F8  45F8 =tune  D4C0  49F9 00A0 4000  7200")
 label("part")
 w("341A 67>next  18BC 0028  1941 0001")                                     # key off
 w("3602 E04B  303C 00A4 D041  1880 1943 0001  5940  1880 1942 0001")        # frequency
 w("7030 51C8 FFFE")                                                         # for longer than a sample
 w("18BC 0028  3001 0040 00F0  1940 0001")                                   # key on
-label("next"); w("5241 0C41 0003 66>part  4E75")
+label("next"); w("5241 0C41 0003 66>part  60>quiet")
+label("zstart")                                                             # its program goes into its memory
+w("33FC 0100 00A1 1100  33FC 0100 00A1 1200")
+label("zwait"); w("0839 0000 00A1 1100  66>zwait")
+w(f"49F9 00A0 0000  45F8 =zprogram  705F  18DA 51C8 FFFC")
+w("33FC 0000 00A1 1200  33FC 0000 00A1 1100  33FC 0100 00A1 1200  4E75")
+zcode = bytes.fromhex("F3 310020 ED56 3E9F 32117F 3EBF 32117F 3EDF 32117F 3EE5 32117F FB 76 18FD".replace(" ", "")).ljust(0x38, b"\0")
+zcode += bytes.fromhex("F5 3A001F 3C 32001F E60F 280A 3A011F FE0F 280D 3C 1802 3E02 32011F F6F0 32117F 0614 10FE F1 FB C9".replace(" ", ""))      # waits: the interrupt lasts a line
+zcode = zcode.ljust(0x60, b"\0")
+put_list("zprogram", [zcode[i] << 8 | zcode[i + 1] for i in range(0, 0x60, 2)])
 
 
 def voice(ch, alg, fb, pan, *ops):                                          # ops S1, S3, S2, S4: mul, tl, ar, dr, sr, sl, rr

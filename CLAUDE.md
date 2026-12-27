@@ -59,12 +59,21 @@ games and saves (`games/`, `.srm`, `md-touch4.cfg`): **only read it**, until the
 - YM2612 (`fpga/fm`, our own; tables by `tools/fm_rom.py`): one calculator, 42 clocks for each of 24 operators, one sample in 1008 clocks.
   About 1050 LUT4 and 350 ALU, 1 block RAM, 2 multipliers (allowed: 3000 LUTs). `tools/test_fm.py` against md-touch4's `fm.c`, sample by
   sample: `-r 12` nonsense, `-n 30 -f 240` games (30 of 30 the same, 6.4 million samples, 8 minutes; not all games tried).
-  Not done: CSM, test register, busy flag, the first DACs' step around zero; the filter to 48 kHz (the demo takes the last sample).
-- With it `fpga/mini` plays a tune: about 7800 LUT4, 41 block RAMs (4 are the demo's), 60 MHz. Board and simulation send the same checksums
+  Not done: CSM, test register, busy flag, the first DACs' step around zero. `fpga/common/mix48.v` adds the PSG and makes 48 kHz: 1125 clocks
+  a sample, the mean of what passed.
+- Z80 (`fpga/z80`, our own; microcode by `tools/z80_ucode.py`, 406 of 512 steps): about 1100 LUT4, 1 block RAM. `tools/test_z80.py -t`: 1604 of
+  1604 SingleStepTests files (from zx-touch7), with T-states and the order of bus cycles; `-r 6`: random, with interrupts, against md-touch4's.
+  `zbus.v`: its 8 KB (4 block RAMs), bank register, window, BUSREQ and reset. The window and reads by the 68000 are not tested yet.
+  Its interrupt stays on for a line, as said of the console: a shorter handler is entered twice. md-touch4 takes it once a frame.
+- PSG (`fpga/psg`): about 190 LUT4. `tools/test_psg.py`: the same as md-touch4's `psg.c` for 1.2 million samples.
+- All of it together (`fpga/mini`, the Z80 drums on the PSG): 9470 LUT4 of 20736, 3581 flip-flops, 58 to 60 MHz, **46 of 46 block RAMs**: 42 for
+  the machine and 4 for the demo. So 4 are left for the menu, SD card and the way to the SDRAM. More is to be had from the SDRAM only.
+- With the YM2612 alone `fpga/mini` plays a tune: about 7800 LUT4, 41 block RAMs (4 are the demo's), 60 MHz. Board and simulation send the same checksums
   of picture and sound. `tools/test_mini.py` runs with two reset lengths: nothing may go on counting through reset.
   Heard and seen on the TV by the user. `SEED=2 tools/build.sh mini` tries another placement.
 - The user's HDMI capture card ("USB3 Video", "Digital Audio Interface (USB3 Digital Audio)") passes the board's picture on to the TV and takes
   860 x 524: record with ffmpeg's dshow (`pip install --target` imageio-ffmpeg in the scratch folder). Only the card, never webcam or microphone.
+- yosys: "incompatible mix of lookahead" is a single bit chosen by a variable (`high[c] <= ...`): write `high <= high ^ (1 << c)`.
 - yosys: no `final`, `expect` as names, one `output reg x = 1` per line, declare before use for iverilog.
 
 ## Carrier board (ideas)

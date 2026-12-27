@@ -11,10 +11,10 @@ FPGA, OUT = ROOT / "fpga", ROOT / "build" / "mini_sim"
 ZIG = os.environ.get("ZIG", "D:/Github/Tools/zig/ziglang/zig.exe")
 OSS = Path(os.environ.get("OSS_CAD_WIN", "D:/Github/Tools/oss-cad-suite"))
 OUT.mkdir(parents=True, exist_ok=True)
-for name in ("fpga/fm/fm_rom.hex", "fpga/mini/rom.hex", "fpga/m68k/ucode.hex"): (OUT / Path(name).name).write_bytes((ROOT / name).read_bytes())
+for name in ("fpga/fm/fm_rom.hex", "fpga/mini/rom.hex", "fpga/m68k/ucode.hex", "fpga/z80/z80_ucode.hex"): (OUT / Path(name).name).write_bytes((ROOT / name).read_bytes())
 env = dict(os.environ, PATH=f"{OSS / 'bin'};{OSS / 'lib'};{os.environ['PATH']}", VERILATOR_ROOT=str(OSS / "share/verilator"))
-subprocess.run([OSS / "bin/verilator_bin.exe", "--cc", "-O3", "--public-flat-rw", "-Wno-fatal", "-Wno-lint", "--Mdir", OUT, f"-I{FPGA / 'm68k'}",
-                "--top-module", "mini", FPGA / "mini/mini.v", FPGA / "vdp/vdp.v", FPGA / "vdp/vdp_draw.v", FPGA / "fm/fm.v", FPGA / "m68k/m68k.v",
+subprocess.run([OSS / "bin/verilator_bin.exe", "--cc", "-O3", "--public-flat-rw", "-Wno-fatal", "-Wno-lint", "--Mdir", OUT, f"-I{FPGA / 'm68k'}", f"-I{FPGA / 'z80'}",
+                "--top-module", "mini", FPGA / "mini/mini.v", FPGA / "vdp/vdp.v", FPGA / "vdp/vdp_draw.v", FPGA / "fm/fm.v", FPGA / "z80/z80.v", FPGA / "z80/zbus.v", FPGA / "psg/psg.v", FPGA / "common/mix48.v", FPGA / "m68k/m68k.v",
                 FPGA / "m68k/m68k_decode.v", FPGA / "common/uart_tx.v"], env=env, check=True, stdout=subprocess.DEVNULL)
 inc = OSS / "share/verilator/include"
 subprocess.run([ZIG, "c++", "-std=c++17", "-O2", "-w", "-fno-sanitize=all", "-DVERILATOR=1",

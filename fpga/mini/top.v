@@ -21,19 +21,18 @@ module top (
     wire [10:0] px_q;
     wire [15:0] frames;
     wire        sample;
-    wire signed [16:0] left, right;
+    wire signed [15:0] left, right;
     mini machine (.clk(sys), .reset(reset), .line_1(line_1), .h40(h40), .v30(v30), .px_clk(pix), .px_a(px_a), .px_q(px_q),
                   .frames(frames), .sample(sample), .left(left), .right(right), .tx(uart_tx));
 
-    // To 48 kHz by taking the last sample: a filter comes later. It stands still for 1008 clocks, so
-    // it is safe to take a few clocks after news of it has come across
+    // A sample stands still for 1125 clocks: it is safe to take a few clocks after news of it has come across
     reg        news = 0;
     reg  [2:0] news_d = 0;
     reg [15:0] al = 0, ar = 0;
     always @(posedge sys) if (sample) news <= !news;
     always @(posedge pix) begin
         news_d <= {news_d[1:0], news};
-        if (news_d[2] != news_d[1]) begin al <= left[16:1]; ar <= right[16:1]; end
+        if (news_d[2] != news_d[1]) begin al <= left; ar <= right; end
     end
     assign led = ~{lock, hlock, frames[7:4]};
 
