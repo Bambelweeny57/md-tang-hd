@@ -38,6 +38,13 @@ games and saves (`games/`, `.srm`, `md-touch4.cfg`): **only read it**, until the
 - HDMI (`fpga/common/hdmi_tx.v`, `hdmi_phy.v`, `fpga/hdmi`): with sound, 860 x 524 (59.92 Hz) and 858 x 525, S1 switches. Checked in
   simulation by `tools/test_hdmi.sh`. The HDMI pins need TLVDS_OBUF and LVDS25 here (ELVDS_OBUF on the 9K). On the user's TV 860 x 524 works,
   picture and sound both good (user, 2026-12-27), so no frame buffer is needed. 858 x 525 on the TV: not reported.
+- 68000 (`fpga/m68k`, our own; microcode by `tools/m68k_ucode.py`): on the board with its small test program (`fpga/cpu`,
+  `tools/cpu_program.py`) nextpnr counts 2452 of 20736 LUT4 (aim was 6000), 3 block RAMs (2 microcode, 1 the program), 1 multiplier;
+  57.9 MHz, wanted 54: little to spare, look again when the chip fills up. Microcode: 498 of 512 words, so nearly full.
+  `tools/test_m68k.py`: 127 of 127 SingleStepTests files, results and the time and order of every bus cycle, at 7 clocks a 68000 clock.
+  Same illegal opcodes as md-touch4's core (all 65536). STOP, a level 6 interrupt and RTE work on the board.
+  Not done: trace, exact address error frames (35787 of 55606 differ, not looked into further), level 7 as an edge. Interrupts are looked at
+  in the last clock of an instruction; the Mega Drive's longer interrupt acknowledge and TAS without its write are for the bus around it.
 - yosys: no `final`, `expect` as names, one `output reg x = 1` per line, declare before use for iverilog.
 
 ## Carrier board (ideas)
