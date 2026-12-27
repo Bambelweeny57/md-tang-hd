@@ -1,0 +1,38 @@
+# md-tang-hd - working notes for Claude
+
+A **Mega Drive in an FPGA** for the TV: **Sipeed Tang Nano 20K**, HDMI with sound, games from its microSD slot, and a carrier board with
+two 9 pin D joypad ports. Set up 2026-12-29; nothing is written yet. The handheld is a separate project: `../md-touch4`.
+General preferences, machines and workflow (branch + compare link, commit only when asked, tell before flashing): `~/.claude/CLAUDE.md`.
+
+The user's rules (2026-12-29): **write it all ourselves**; other cores and docs only for reference. Games are never committed.
+
+The user's Tang Nano 20K is for this project: they said to run free on it, so loading and flashing it needs no asking (still say so when
+it happens). It is connected to the laptop by USB and to a TV by HDMI. The microSD card in it is the one from the handheld, with the user's
+games and saves (`games/`, `.srm`, `md-touch4.cfg`): **only read it**, until the user agrees to more.
+
+## Will it fit? Not known: this comes first
+- Tang Nano 20K (Sipeed's wiki): GW2AR-LV18QN88C8/I7, 20736 LUT4, 15552 flip-flops, 46 block RAMs (828 Kbit), 48 multipliers 18x18, 2 PLLs,
+  8 MB SDRAM in the package (32 bits wide), MS5351 clock chip, 27 MHz crystal, MAX98357A amplifier.
+- No Mega Drive for this board was found. nand2mario's MDTang (from Genesis-MiSTer) lists only boards of 59904 LUTs and more (Mega 60K,
+  138K). Their SNESTang does run on the Nano 20K. fpgagen once ran on Altera's DE1 (about 18750 logic elements), later versions no longer fit.
+- Memory: work RAM 64 KB + VRAM 64 KB alone are more than all block RAM. Idea: VRAM in block RAM (32 of the 46), work RAM and the
+  game in SDRAM. A 4 MB game fits.
+
+## Order of work: a small test for each risk, stop and tell the user if one fails
+1. Tools: blinky, then the in-package SDRAM, with yosys / nextpnr-himbaechel (chipdb GW2A-18C is installed; SDRAM pins untested). Else Gowin EDA.
+2. HDMI picture **with sound**: `../zx-tang-hd/fpga/common/hdmi_out.v` is plain DVI, so data islands and audio packets are to be written.
+   Picture twice its size in 480p, locked to the console's 59.92 Hz without a frame buffer: does the user's TV take 524 lines?
+3. Size: 68000 alone, synthesised, then VDP, then YM2612. Aim: 68000 6000, VDP 5000, FM 3000, Z80 2500, the rest 2500 LUTs (guesses).
+4. The machine in Verilator on the PC, against `md-touch4`'s emulator: same games, same pictures. Then the board.
+5. microSD and a list of games: a menu program of our own for the 68000 itself, which saves a second processor.
+6. Carrier board in KiCad.
+
+## Carrier board (ideas)
+- Two DE-9 plugs (male, as on the console), 7 signals each. The pads run on 5 V and the FPGA's pins are not 5 V tolerant: 74LVC245s at
+  3.3 V for the 12 inputs, as in zx-tang-hd; a 74HCT part at 5 V to drive the two TH lines.
+- Pin budget to be checked first: header pins are shared with the LCD connector and other parts on the board. Get Sipeed's schematic.
+
+## What to reuse
+- `../md-touch4`: C code cannot run here, but it is the model to check against: `components/megadrive`, its tests, and the timing notes
+  in its CLAUDE.md (H interrupt on line 0, late irq, write FIFO, A11100). SingleStepTests for the 68000 can drive the Verilog too.
+- `../zx-tang-hd`: toolchain use, `tools/build.sh`, TMDS encoder, font, splash, and the KiCad scripts (`hardware/kicad`).
