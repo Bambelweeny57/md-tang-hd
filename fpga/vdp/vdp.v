@@ -105,7 +105,7 @@ module vdp #(
     reg [7:0]  hv = 0;
     wire [12:0] hacc_n = hacc + (h40 ? 13'd211 : 13'd171);
     always @(posedge clk)
-        if (h_end) begin hacc <= 0; hv <= h40 ? 8'hA6 : 8'h86; end
+        if (h_end || reset) begin hacc <= 0; hv <= h40 ? 8'hA6 : 8'h86; end
         else if (hacc_n >= LINE) begin
             hacc <= hacc_n - LINE;
             hv   <= h40 && hv == 8'hB6 ? 8'hE4 : !h40 && hv == 8'h93 ? 8'hE9 : hv + 1'b1;
@@ -144,7 +144,7 @@ module vdp #(
     wire      blank = !r[1][6] || line >= height;
     reg [7:0] sc = 0;
     wire      slot = sc == 0;
-    always @(posedge clk) sc <= slot ? (blank ? (h40 ? 8'd16 : 8'd20) : (h40 ? 8'd190 : 8'd214)) : sc - 1'b1;
+    always @(posedge clk) sc <= reset ? 8'd0 : slot ? (blank ? (h40 ? 8'd16 : 8'd20) : (h40 ? 8'd190 : 8'd214)) : sc - 1'b1;
 
     // ---- FIFO of four writes ----
     (* ram_style = "distributed" *) reg [35:0] fifo [0:3];

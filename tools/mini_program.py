@@ -1,7 +1,7 @@
 """Writes fpga/mini/rom.hex: the demo for the 68000 and VDP on their own, by hand.
 
 Two planes, the upper with text in a wave (scrolled line by line), the lower a pattern that
-moves up and left, and 16 balls. Letters come from fpga/common/font.v.
+moves up and left, and 16 balls; and a tune on the YM2612. Letters come from fpga/common/font.v.
 """
 import math
 import re
@@ -81,7 +81,7 @@ setup = [0x8F02] + dma(TILES, 0, len(tiles) * 16) + dma(PAL, 0, 64, 0x23) \
 send("setup", len(setup))
 w("20BC 6000 0003  7200")                                                   # plane B
 label("fillb"); w(f"3401 EC4A B342 0242 0003 0642 {pattern[0]:04X} 3282 5241 0C41 0800 66>fillb")
-w("30BC 8174  46FC 2000")                                                   # picture and interrupt on
+w("6100 .sound  30BC 8174  46FC 2000")                                                   # picture and interrupt on
 label("main"); w("4E72 2000 60>main")
 
 label("vblank"); w("5247  20BC 7C00 0003  3807 4444  303C 00DF  3207 D241")
@@ -93,7 +93,7 @@ w("3400 5242 0242 000F 0042 0500 34C2")                                     # 2 
 w(f"3400 E65A 0242 E000 0642 {ball:04X} 34C2")                              # priority and palette, tile
 w("3400 C4FC 0015 D447 0242 01FF 34C2  5240 0C40 0010 66>balls")            # x
 send("sprites", 7)
-w("4E73")
+w("6100 .music  4E73")
 put_list("regs", regs + [0x93FF, 0x94FF, 0x9780, 0x4000, 0x0080])
 put_list("setup", setup)
 put_list("sprites", dma(0xFF0000, 0xF000, 64))
@@ -111,6 +111,47 @@ org(TILES)
 for n, px in enumerate(tiles): put_list(f"tile{n}", [px[i] << 12 | px[i + 1] << 8 | px[i + 2] << 4 | px[i + 3] for i in range(0, 64, 4)])
 assert here <= TEXT, hex(here)
 for n, t in enumerate(text): org(TEXT + 64 * n); put_list(f"text{n}", [0x8000 | letters[c] if c != " " else 0 for c in t])
+
+# ---- the tune: a note word (block and number) or 0 for each of three channels, 64 steps of 8 frames
+org(0xC00)
+label("sound"); w("49F9 00A0 4000  45F8 =voices")
+label("voice"); w("301A 67>quiet  3200 E049  1881  1940 0001  60>voice")    # register, value
+label("quiet"); w("4E75")
+label("music")
+w("3007 0240 0007 66>quiet  3007 0240 01F8  45F8 =tune  D4C0  49F9 00A0 4000  7200")
+label("part")
+w("341A 67>next  18BC 0028  1941 0001")                                     # key off
+w("3602 E04B  303C 00A4 D041  1880 1943 0001  5940  1880 1942 0001")        # frequency
+w("7030 51C8 FFFE")                                                         # for longer than a sample
+w("18BC 0028  3001 0040 00F0  1940 0001")                                   # key on
+label("next"); w("5241 0C41 0003 66>part  4E75")
+
+
+def voice(ch, alg, fb, pan, *ops):                                          # ops S1, S3, S2, S4: mul, tl, ar, dr, sr, sl, rr
+    out = [0xB000 | ch << 8 | fb << 3 | alg, 0xB400 | ch << 8 | pan]
+    for i, (mul, tl, ar, dr, sr, sl, rr) in enumerate(ops):
+        for r, v in ((0x30, mul), (0x40, tl), (0x50, ar), (0x60, dr), (0x70, sr), (0x80, sl << 4 | rr), (0x90, 0)):
+            out.append((r + ch + 4 * i) << 8 | v)
+    return out
+
+
+def note(n):
+    block = n // 12 - 1
+    return block << 11 | round(440 * 2 ** ((n - 69) / 12) * 2 ** (21 - block) / 53267)
+
+
+put_list("voices", [0x2200, 0x2700, 0x2B00, 0x2800, 0x2801, 0x2802]
+         + voice(0, 4, 5, 0xC0, (1, 28, 31, 12, 4, 4, 7), (1, 34, 31, 10, 4, 4, 7), (1, 12, 31, 8, 3, 3, 8), (2, 22, 31, 10, 4, 4, 8))
+         + voice(1, 4, 2, 0x80, (3, 40, 31, 14, 6, 5, 6), (7, 48, 31, 16, 7, 6, 6), (1, 22, 31, 11, 7, 3, 7), (2, 28, 31, 12, 8, 4, 7))
+         + voice(2, 4, 3, 0xC0, (2, 36, 24, 8, 0, 2, 7), (1, 38, 22, 8, 0, 2, 7), (1, 16, 20, 7, 2, 1, 7), (1, 22, 20, 7, 2, 1, 7)) + [0])
+CHORDS = [(45, 57, 60, 64), (41, 57, 60, 65), (48, 55, 60, 64), (43, 55, 59, 62)] * 2
+LEAD = {0: 76, 6: 74, 8: 72, 14: 74, 16: 76, 22: 72, 24: 74, 28: 71, 32: 76, 36: 79, 40: 81, 46: 79, 48: 76, 52: 72, 56: 74, 60: 71}
+tune = []
+for s in range(64):
+    bass, *up = CHORDS[s // 8]
+    tune += [note(bass - (0 if s % 8 == 6 else 12)) if s % 8 in (0, 3, 6) else 0, note([*up, up[1] + 12][s % 4] + 12), note(LEAD[s]) if s in LEAD else 0, 0]
+put_list("tune", tune)
+assert here <= 0x1000, hex(here)
 
 for at, first, kind, name in fixes:
     to = labels[name]

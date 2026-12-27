@@ -1,7 +1,7 @@
 // The 68000 and the VDP with 4 KB of program and 2 KB of work memory: the first
-// picture of the machine to come. Every frame that is a power of two, and then
-// each 256th, it sends "F<frame> <checksum of all its pixels>" over serial: the
-// same in simulation and on the board.
+// picture of the machine to come. The first 64 frames, those that are a power of
+// two, and each 256th: it sends "F<frame> <checksum of all its pixels> <and of its sound>"
+// over serial: the same in simulation and on the board.
 module mini #(
     parameter DIV = 469
 ) (
@@ -13,6 +13,8 @@ module mini #(
     input   [9:0] px_a,
     output [10:0] px_q,
     output reg [15:0] frames = 0,
+    output            sample,          // for a clock: new left and right from the next one on
+    output signed [16:0] left, right,
     output        tx
 );
     reg [2:0] div = 0;
@@ -29,6 +31,8 @@ module mini #(
 
     wire [23:1] at = dma_bus ? m_addr : addr;
     wire        is_vdp = addr[23:21] == 3'b110;
+    wire        is_fm  = addr[23:13] == 11'b1010_0000_010;
+    wire [7:0]  fm_q;
     reg  [15:0] rom_q, ram_q;
     reg         hi, m_ack = 0, m_wait = 0;
     reg  [1:0]  age = 0;                                    // clocks the CPU's cycle has had the memory
@@ -47,7 +51,7 @@ module mini #(
     wire [15:0] mem_q = hi ? ram_q : rom_q;
 
     m68k cpu (.clk(clk), .reset(reset), .ce(ce), .addr(addr), .as(as), .we(we), .uds(uds), .lds(lds), .d_out(dout),
-              .d_in(is_vdp ? v_q : mem_q), .ack(is_vdp ? v_ack : age[1]), .ipl(ipl), .iack(iack), .rst_out());
+              .d_in(is_vdp ? v_q : is_fm ? {2{fm_q}} : mem_q), .ack(is_vdp ? v_ack : age[1]), .ipl(ipl), .iack(iack), .rst_out());
 
     wire        o_we;
     wire [19:0] o_px;
@@ -55,26 +59,32 @@ module mini #(
                .dma_bus(dma_bus), .m_req(m_req), .m_addr(m_addr), .m_ack(m_ack), .m_data(mem_q), .ipl(ipl), .iack(iack),
                .line_1(line_1), .o_we(o_we), .o_px(o_px), .h40(h40), .v30(v30), .px_clk(px_clk), .px_a(px_a), .px_q(px_q));
 
-    // ---- the checksum, sent as line 1 begins ----
+    fm music (.clk(clk), .reset(reset), .we(as && we && is_fm && age == 1), .a({addr[1], !uds}), .d(uds ? dout[15:8] : dout[7:0]),
+              .status(fm_q), .sample(sample), .left(left), .right(right));
+
+    // ---- the checksums, sent as line 1 begins ----
     reg  [31:0] sum = 0, sum_r;
+    reg  [31:0] snd = 0, snd_r;                             // of all sound so far
     reg  [15:0] frame_r;
-    reg  [4:0]  pos = 16;
+    reg  [4:0]  pos = 25;
     wire        busy;
-    wire [3:0]  digit = pos < 5 ? frame_r >> (4 * (4 - pos)) : sum_r >> (4 * (13 - pos));
-    wire [7:0]  ch = pos == 0 ? "F" : pos == 5 ? " " : pos == 14 ? 8'h0D : pos == 15 ? 8'h0A
+    wire [3:0]  digit = pos < 5 ? frame_r >> (4 * (4 - pos)) : pos < 14 ? sum_r >> (4 * (13 - pos)) : snd_r >> (4 * (22 - pos));
+    wire [7:0]  ch = pos == 0 ? "F" : pos == 5 || pos == 14 ? " " : pos == 23 ? 8'h0D : pos == 24 ? 8'h0A
                    : digit < 10 ? 8'h30 + digit : 8'h37 + digit;
     reg  [7:0]  ch_r;
     reg         go = 0;
     always @(posedge clk) begin
         if (o_we) sum <= {sum[30:0], sum[31]} ^ {12'h000, o_px};
         ch_r <= ch;
-        go   <= pos != 16 && !busy && !go;
+        if (sample) snd <= {snd[30:0], snd[31]} ^ {left[15:0], right[15:0]};
+        go   <= pos != 25 && !busy && !go;
         if (go && !busy) pos <= pos + 1'b1;
         if (line_1) begin
             frames <= frames + 1'b1;
             sum    <= 0;
-            if ((frames & (frames - 1'b1)) == 0 || frames[7:0] == 0) begin
+            if (frames < 64 || (frames & (frames - 1'b1)) == 0 || frames[7:0] == 0) begin
                 sum_r   <= sum;
+                snd_r   <= snd;
                 frame_r <= frames;
                 pos     <= 0;
             end
@@ -82,7 +92,8 @@ module mini #(
         if (reset) begin
             frames <= 0;
             sum    <= 0;
-            pos    <= 16;
+            snd    <= 0;
+            pos    <= 25;
         end
     end
     uart_tx #(.DIV(DIV)) uart (.clk(clk), .data(ch_r), .send(go && !busy), .busy(busy), .tx(tx));
