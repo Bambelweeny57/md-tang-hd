@@ -32,7 +32,7 @@ module top (
     pattern pat (.clk(pix), .x(x), .y(y), .md(md), .r(r), .g(g), .b(b),
                  .tick(tick), .left(left), .right(right));
     hdmi_tx tx (.clk(pix), .h_total(md ? 10'd860 : 10'd858), .v_total(md ? 10'd524 : 10'd525),
-                .vic(md ? 7'd0 : 7'd2), .x(x), .y(y), .r(r), .g(g), .b(b),
+                .sync(1'b0), .sync_y(10'd0), .vic(md ? 7'd0 : 7'd2), .x(x), .y(y), .r(r), .g(g), .b(b),
                 .audio_tick(tick), .audio_l(left), .audio_r(right),
                 .sym0(sym0), .sym1(sym1), .sym2(sym2));
     hdmi_phy phy (.clk27(clk), .clk_pix(pix), .locked(locked), .sym0(sym0), .sym1(sym1), .sym2(sym2),

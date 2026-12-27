@@ -379,6 +379,7 @@ module m68k (
             {phase, busy, as, we, tr, faulted, halted, rst_out} <= 0;
             s  <= 1;
             im <= 7;
+            sz <= 1;                                        // the vectors are read in words
         end
     end
 endmodule

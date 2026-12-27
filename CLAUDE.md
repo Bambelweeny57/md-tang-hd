@@ -45,6 +45,17 @@ games and saves (`games/`, `.srm`, `md-touch4.cfg`): **only read it**, until the
   Same illegal opcodes as md-touch4's core (all 65536). STOP, a level 6 interrupt and RTE work on the board.
   Not done: trace, exact address error frames (35787 of 55606 differ, not looked into further), level 7 as an edge. Interrupts are looked at
   in the last clock of an instruction; the Mega Drive's longer interrupt acknowledge and TAS without its write are for the bus around it.
+- VDP (`fpga/vdp`, our own): `vdp.v` ports, FIFO, DMA, counters, interrupts; `vdp_draw.v` the picture. VRAM in block RAM (32), CRAM and VSRAM
+  in LUT RAM. At most 2058 of a line's 3440 clocks seen for drawing. `tools/test_vdp.py`: games in md-touch4's emulator, all they do to the
+  VDP repeated on ours, memories and pixels compared; `-r 6`: nonsense instead, which finds what games do not.
+  All games, 600 frames each: 378 of 378 games the same; 158 million pixels; a line takes 2055 clocks at most.
+  Not compared yet: FIFO and slot timing, status values, HV counter, interrupt times, DMA with a slow bus, PAL.
+- 68000 + VDP + HDMI together (`fpga/mini`, demo by `tools/mini_program.py`, simulated by `tools/test_mini.py`): 5850 LUT4, 2006 flip-flops,
+  40 of 46 block RAMs, 56 to 60 MHz (wanted 54). Runs on the board; the checksums it sends of all pixels are the simulation's (frames 16 to 128).
+  The demo repeats after 512 frames, so F0200 and F0400 are alike but F0100 is not: all alike means it stands still. Seen moving on the TV by the user (2026-12-27).
+  It found a fault that SingleStepTests cannot (they never reset): the 68000 read its first vector as a byte, so the stack was wrong.
+  54 MHz and the HDMI clock come from the one crystal: 2 HDMI lines = 1 VDP line, `sync` of `hdmi_tx.v` starts them together.
+  The VDP is about 1800 of those LUTs. Block RAM is the scarce thing: without the demo's 4 there are 10 left for FM, Z80 RAM, menu and SD.
 - yosys: no `final`, `expect` as names, one `output reg x = 1` per line, declare before use for iverilog.
 
 ## Carrier board (ideas)
