@@ -13,11 +13,16 @@ module loader_tb;
     wire [22:1] a;
     reg  [15:0] mem [0:1023], q;
     reg  ack = 0;
+    wire go, go_menu, say_busy;
+    reg  cart_we = 0, say = 0;
+    integer goes = 0, menus = 0;
+    always @(posedge clk) begin goes = goes + go; menus = menus + go_menu; end
     integer w = 0, i, bad = 0, n = 0, k;
     reg [7:0] back [0:255];
     uart_tx #(.DIV(DIV)) to (.clk(clk), .data(b), .send(send), .busy(busy), .tx(line_in));
     uart_rx #(.DIV(DIV)) from (.clk(clk), .rx(line_out), .got(got), .data(r));
-    loader  #(.DIV(DIV)) dut (.clk(clk), .reset(reset), .rx(line_in), .tx(line_out), .stop(stop), .cart(cart), .pads(pads),
+    loader  #(.DIV(DIV)) dut (.clk(clk), .reset(reset), .rx(line_in), .tx(line_out), .stop(stop), .go(go), .go_menu(go_menu), .cart(cart),
+        .cart_we(cart_we), .cart_d(16'hBEEF), .say(say), .say_d(8'h5A), .say_busy(say_busy), .pads(pads),
         .mem_req(req), .mem_we(we), .mem_a(a), .mem_d(d), .mem_q(q), .mem_ack(ack));
     always @(posedge clk) begin
         ack <= 0;
@@ -63,7 +68,11 @@ module loader_tb;
         put("C"); for (i = 1; i <= 11; i = i + 1) put(i);
         answers(3); check(cart == 88'h0102030405060708090A0B, "cartridge"); n = 0;
         put("P"); put(8'h12); put(8'h34); answers(3); check(pads == 16'h1234, "pads"); n = 0;
-        put("G"); answers(3); check(!stop, "go");
+        put("G"); answers(3); check(!stop && goes == 1 && menus == 0, "go"); n = 0;
+        put("M"); answers(3); check(!stop && goes == 1 && menus == 1, "menu"); n = 0;
+        @(posedge clk); cart_we <= 1; say <= 1; @(posedge clk); cart_we <= 0; say <= 0;
+        @(posedge clk); #1 check(cart == 88'h030405060708090A0BBEEF && say_busy, "the menu's cartridge");
+        repeat (800) @(posedge clk); check(n == 1 && back[0] == 8'h5A && !say_busy, "say");
         if (!bad) $display("loader: all good");
         $finish;
     end

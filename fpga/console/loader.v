@@ -2,7 +2,7 @@
 // and its numbers, highest byte first. Addresses and lengths are in bytes, and even:
 //   W address:3 length:3 bytes...   write                          F address:3 length:3 value:1   fill
 //   R address:3 length:3            read: sends the bytes          C 11 bytes                     the cartridge, for machine.v
-//   S  stop, in reset               G  go                          P pad1:1 pad2:1                buttons held: SACBRLDU
+//   S  stop, in reset               G  go, M  go to the menu       P pad1:1 pad2:1                buttons held: SACBRLDU
 // Each is answered with K and a sum of 16 bits, of the bytes that W and R moved. The memory is only
 // the loader's while the machine is stopped.
 module loader #(
@@ -12,8 +12,15 @@ module loader #(
     input              reset,
     input              rx,
     output             tx,
-    output reg         stop = 1,
+    output reg         stop = 0,
+    output reg         go = 0,         // for a clock: start the game, or the menu
+    output reg         go_menu = 0,
     output reg [87:0]  cart = 0,
+    input              cart_we,        // the menu writes it too, a word at a time
+    input      [15:0]  cart_d,
+    input              say,            // and sends bytes
+    input       [7:0]  say_d,
+    output             say_busy,
     output reg [15:0]  pads = 0,
     output reg         mem_req = 0,
     output reg         mem_we = 0,
@@ -39,12 +46,16 @@ module loader #(
     reg         send = 0;
     reg  [7:0]  out;
     assign      mem_a = at[22:1];
+    assign      say_busy = busy || send;
     wire [15:0] sum_b = {sum[14:0], sum[15]} + b;
     wire [7:0]  half_b = half ? mem_d[7:0] : mem_d[15:8];
     uart_tx #(.DIV(DIV)) line (.clk(clk), .data(out), .send(send), .busy(busy), .tx(tx));
 
     always @(posedge clk) begin
         send <= 0;
+        {go, go_menu} <= 0;
+        if (cart_we) cart <= {cart[71:0], cart_d};
+        if (say) begin send <= 1; out <= say_d; end
         if (mem_req && mem_ack) begin
             mem_req <= 0;
             if (mem_we) at <= at + 2'd2;
@@ -63,7 +74,7 @@ module loader #(
                     "F":      need <= 7;
                     "C":      need <= 11;
                     "P":      need <= 2;
-                    "S", "G": begin stop <= b == "S"; state <= ANSWER; end
+                    "S", "G", "M": begin stop <= b == "S"; go <= b == "G"; go_menu <= b == "M"; state <= ANSWER; end
                     default:  state <= IDLE;
                 endcase
             end
@@ -114,6 +125,6 @@ module loader #(
                     if (n == 2) state <= IDLE;
                 end
         endcase
-        if (reset) begin {state, mem_req, send} <= 0; stop <= 1; pads <= 0; end
+        if (reset) begin {state, mem_req, send, stop} <= 0; pads <= 0; end
     end
 endmodule

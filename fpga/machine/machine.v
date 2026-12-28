@@ -11,6 +11,13 @@ module machine #(
     input         reset,
     input         pal,
     input         abroad,              // not a Japanese console
+    // The menu runs instead of a game: its program and hardware (fpga/console/boot.v) are at 000000 and A15000, and
+    // 400000 and 600000 show the first 4 MB of the memory, 800000 the last 2: RAM and battery memory are there too
+    input         menu,
+    output        x_go, x_we, x_regs,
+    output [12:1] x_a,
+    output [15:0] x_d,
+    input  [15:0] x_q,
     // the cartridge
     input         big,                 // more than 4 MB: banks of 512 KB
     input         sram,                // battery memory, from and to these words
@@ -68,7 +75,8 @@ module machine #(
     // ---- where to ----
     reg  sram_on = 0;
     wire is_ee   = ee && sram_on && addr == 23'h100000;
-    wire is_cart = addr[23:22] == 0 && !is_ee;
+    wire is_show = menu && (addr[23:22] == 1 || addr[23:21] == 4);   // 400000 to 9FFFFF
+    wire is_cart = (addr[23:22] == 0 && !is_ee && !menu) || is_show;
     wire is_ram  = addr[23:21] == 3'b111;
     wire is_vdp  = addr[23:21] == 3'b110 && !addr[4];
     wire is_psg  = addr[23:21] == 3'b110 && addr[4:3] == 2;
@@ -76,6 +84,7 @@ module machine #(
     wire is_a1   = addr[23:16] == 8'hA1;
     wire is_ctl  = is_a1 && (addr[15:8] == 8'h11 || addr[15:8] == 8'h12) && !win;
     wire is_io   = is_a1 && addr[15:5] == 0;
+    wire is_x    = menu && (addr[23:22] == 0 || (is_a1 && addr[15:8] == 8'h50));
     wire is_bank = is_a1 && addr[15:8] == 8'h30;
 
     // ---- memory, for the bus or the VDP's copying ----
@@ -103,12 +112,13 @@ module machine #(
             end
         end else if (by_dma ? m_req && !m_ack : as && !mem_done && (is_cart || is_ram)) begin
             for_dma <= by_dma;
-            mem_a   <= at_ram ? {7'b1111110, at[15:1]} : in_sram ? {7'b1111111, at[15:1]} : {bank[at[21:19]], at[18:1]};
+            mem_a   <= at_ram ? {7'b1111110, at[15:1]} : menu ? {at[23], at[23] | at[21], at[20:1]}
+                     : in_sram ? {7'b1111111, at[15:1]} : {bank[at[21:19]], at[18:1]};
             mem_we  <= !by_dma && we;
             mem_be  <= {uds, lds};
             mem_d   <= d;
             // the ROM cannot be written, and the RAM does not take TAS's write
-            if (!by_dma && we && ((at_cart && !in_sram) || (c_tas && !win))) mem_done <= 1;
+            if (!by_dma && we && ((at_cart && !in_sram && !menu) || (c_tas && !win))) mem_done <= 1;
             else if (by_dma && !at_cart && !at_ram) begin mem_r <= 16'hffff; m_ack <= 1; end
             else mem_req <= 1;
         end else if (e_req) begin                           // in a pause of the others
@@ -164,13 +174,15 @@ module machine #(
                    .in_at(ee_wires[7:4]), .out_at(ee_wires[3:0]), .we(as && we && is_ee && age == 0), .uds(uds), .lds(lds), .d(d), .q(ee_q),
                    .m_req(e_req), .m_we(e_we), .m_a(e_a), .m_d(e_d), .m_q(e_a[0] ? mem_q[7:0] : mem_q[15:8]), .m_ack(e_ack));
 
+    assign x_go = as && is_x && age == 0, x_we = we, x_regs = addr[23], x_a = addr[12:1], x_d = d;
+
     // ---- the answer ----
     wire        v_ack, z_ack;
     wire [15:0] v_q, z_q;
     reg  [15:0] last = 0;                                   // what was on the bus: stays on lines nobody drives
     wire        ack = is_cart || is_ram ? mem_done : is_vdp ? v_ack : is_z || is_ctl ? z_ack : age[1];
     wire [15:0] q   = is_cart || is_ram ? mem_r : is_vdp ? v_q : is_z ? z_q : is_ctl ? {last[15:9], z_q[8], last[7:0]}
-                    : is_ee ? ee_q : is_io ? {io_q, io_q} : is_a1 ? 16'h0000 : 16'hffff;
+                    : is_x ? x_q : is_ee ? ee_q : is_io ? {io_q, io_q} : is_a1 ? 16'h0000 : 16'hffff;
     always @(posedge clk) begin
         age <= !as ? 2'd0 : age[1] ? age : age + 1'b1;
         if (c_as && !win && ack) last <= c_we ? c_d : q;
