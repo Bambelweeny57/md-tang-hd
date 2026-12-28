@@ -9,6 +9,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import make_card
+from asm68k import Asm
 
 ROOT = Path(__file__).resolve().parents[1]
 FPGA, OUT = ROOT / "fpga", ROOT / "build" / "menu_sim"
@@ -71,6 +72,36 @@ jobs = {  # name: (tree, card's shape, kind of card, frames, presses, game expec
 }
 for name, f in (("battery", saver), ("pal", pal)):
     if f: jobs[name] = ({f.name: f.read_bytes(), f.stem + "2.srm": save}, {}, 1, 400, ["30:0x40:3"], f.read_bytes(), None)
+# A cartridge that reads both ports, TH high and low, again and again into the work RAM
+reader = Asm("""
+        dc.l $01000000,start
+        org $100
+        dc.b "SEGA MEGA DRIVE "
+        org $1f0
+        dc.b "JUE"
+        org $200
+start:  move.w #$2700,sr
+        lea $a10003,a0
+        move.b #$40,6(a0)
+        move.b #$40,8(a0)
+again:  lea $ff0000,a1
+        moveq #$40,d0
+        bsr both
+        moveq #0,d0
+        bsr both
+        bra again
+both:   move.b d0,(a0)
+        move.b d0,2(a0)
+        nop
+        nop
+        move.b (a0),(a1)+
+        move.b 2(a0),(a1)+
+        rts
+""").out
+reader = bytes(reader.get(i, 0) for i in range(max(reader) + 1)).ljust(1024, b"\0")
+# Buttons of both pads at the end, by the pads' own wires. PC: the same from the PC. SWITCH: back to the menu
+jobs["pads"] = jobs["pads pc"] = ({"A.MD": reader}, {}, 1, 200, ["30:0x40:3", "190:0x9ac5:99"], None, None)
+jobs["switch"] = ({"A.MD": reader}, {}, 1, 215, ["30:0x40:3"], None, None)
 if len(sys.argv) > 1: jobs = {k: v for k, v in jobs.items() if k in sys.argv[1:]}
 
 
@@ -80,10 +111,17 @@ def run(item):
     d.mkdir(exist_ok=True)
     for h in OUT.glob("*.hex"): (d / h.name).write_bytes(h.read_bytes())
     make_card.make(d / "card.img", tree, **shape)
-    env = dict(os.environ, OOPS=oops[1] or oops[2], **({"STOP": "1"} if want else {}))
-    out = subprocess.run([exe, "card.img", str(frames), str(kind), *presses], cwd=d, env=env, capture_output=True, text=True).stdout.replace("\r", "")
+    env = dict(os.environ, OOPS=oops[1] or oops[2], **({"STOP": "1"} if want else {}), **({"PINS": "1"} if name in ("pads", "switch") else {}),
+               **({"MENU": "190:10"} if name == "switch" else {}))
+    out = subprocess.run([exe, "card.img", str(frames), str(kind), *presses], cwd=d, env=env, capture_output=True, text=True, timeout=540).stdout.replace("\r", "")
     wrong = re.findall(r"WRONG.*", out)[:3]
     if ("NO SD CARD" in out) != (kind == 2) or "CANNOT" in out: wrong.append("the card")
+    if name in ("pads", "pads pc"):
+        pad1, pad2 = 0xc5, 0x9a
+        def read(b, th): return 0x40 | ~b & 63 if th else ~((b >> 6) << 4 | 12 | b & 3) & 63
+        saw = (d / "memory.bin").read_bytes()[0x7e0000:0x7e0004]
+        if saw != bytes([read(pad1, 1), read(pad2, 1), read(pad1, 0), read(pad2, 0)]) or out.count("MENU") != 1: wrong.append(f"the pads: {saw.hex()}")
+    if name == "switch" and (out.count("MENU") != 2 or "GO" not in out[:out.rindex("MENU")] or "menu 1" not in out): wrong.append("the switch")
     if want:
         m = (d / "memory.bin").read_bytes()
         end = 0x400000

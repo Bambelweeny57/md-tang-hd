@@ -1,6 +1,6 @@
 # md-tang-hd
 
-**A Mega Drive for the TV, on a Sipeed Tang Nano 20K: HDMI picture and sound, two 9 pin joypad ports, games from microSD.** It runs: a menu lists the games on the card and starts them. The joypad ports are next; until then the buttons come from the PC (`tools/play.py`).
+**A Mega Drive for the TV, on a Sipeed Tang Nano 20K: HDMI picture and sound, two 9 pin joypad ports, games from microSD.** It runs: a menu lists the games on the card and starts them. Buttons come from joypads on a breadboard (below) or from the PC (`tools/play.py`).
 
 The console's chips are to be written from scratch in Verilog. The handheld version, on an ESP32-P4, is [md-touch4](https://github.com/Bambelweeny57/md-touch4).
 
@@ -10,7 +10,7 @@ No games are included.
 
 > **Pads get 3.3 V, never 5 V.** The Tang's pins cannot take 5 V, and a pad on 5 V sends 5 V back. The Tang has a **5V** pin at the USB end: leave it empty.
 >
-> **The console does not read these pins yet.** That comes next; the wiring can be made first.
+> Tested in simulation only so far: no pad has been wired up yet.
 
 You need two 9 pin D connectors **with pins (male)**, as on the console, a push button, and wire.
 
@@ -66,7 +66,7 @@ A push button that connects while it is pressed. No resistor needed. The Tang's 
 2. With a meter, check that pin 5 of each connector is joined to 3V3 (L19, R16) and **not** to 5V (R1).
 3. Check that 3V3 and GND are not joined together, and that no two neighbouring connector pins are.
 4. Switch on without pads first: the menu should come up as before. If not, unplug it and look again.
-5. Switch off, plug in one pad, switch on.
+5. Switch off, plug in one pad, switch on. In the menu: up and down move, left and right jump a page, A or START plays, B goes back. The menu listens to pad 1 only.
 
 Sega's own pads have a 74HC157 inside, which is made for 2 to 6 V, so 3.3 V should be enough. A copy with another chip may not work on it. That needs level shifters, **not** 5 V.
 
