@@ -117,7 +117,7 @@ module hdmi_tx (
     wire [1:0] s2_bit = dup ? s0_bit : 2'b00;
     wire [1:0] s1_out = dup ? s0_bit : s1_bit;
 
-    wire [7:0] avi_sum = 8'h47 - vic;
+    wire [7:0] avi_sum = 8'h95 - vic;   // all of it is to be seen (no overscan), and it is a game
 
     always @(posedge clk) begin
         hd <= hd >> 1;
@@ -146,7 +146,7 @@ module hdmi_tx (
                 dup <= 1;
             end else if (y == 500 || y == 502) begin
                 hd <= 24'h0D0282;      // picture: RGB, 4:3
-                s0 <= {16'h0000, 1'b0, vic, 8'h00, 8'h18, 8'h10, avi_sum};
+                s0 <= {16'h0030, 1'b0, vic, 8'h80, 8'h18, 8'h12, avi_sum};
             end else if (y == 504 || y == 506) begin
                 hd <= 24'h0A0184;      // sound: 2 channels, the rest as in the stream
                 s0 <= {40'h0, 8'h01, 8'h70};

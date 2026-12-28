@@ -1,10 +1,13 @@
 // The Mega Drive on the Tang Nano 20K: machine.v, its memory in the SDRAM, picture and sound over HDMI.
-// Until the SD card is in, games come from the PC over serial, and so do the buttons: tools/play.py
+// Games come from the SD card, or from the PC over serial; so do the buttons until there are pads: tools/play.py
 module top (
     input        clk,                  // 27 MHz crystal
     output [5:0] led,
+    input        s2,                   // back to the menu
     input        uart_rx,
     output       uart_tx,
+    output       sd_clk, sd_cs, sd_mosi, sd_1, sd_2,
+    input        sd_miso,
     output       tmds_clk_p, tmds_clk_n,
     output [2:0] tmds_d_p, tmds_d_n,
     output        O_sdram_clk, O_sdram_cke, O_sdram_cs_n,
@@ -26,21 +29,15 @@ module top (
     wire      reset = !rcnt[7];
     always @(posedge sys or negedge lock) if (!lock) rcnt <= 0; else if (reset) rcnt <= rcnt + 1'b1;
 
-    // ---- memory: the loader's while the machine stands still ----
-    wire        stop;
-    wire        m_req, m_we, l_req, l_we;
-    wire [22:1] m_a, l_a;
-    wire [15:0] m_d, l_d;
-    wire  [1:0] m_be;
-    wire        ready, valid;
+    // ---- memory ----
+    wire        m_req, we, ready, valid;
+    wire [22:1] a;
+    wire [15:0] d;
+    wire  [1:0] be;
     wire [31:0] q;
     reg         sent = 0;                                   // a read is under way
     reg         low;
-    wire        req = (stop ? l_req : m_req) && !sent;
-    wire        we  = stop ? l_we : m_we;
-    wire [22:1] a   = stop ? l_a : m_a;
-    wire [15:0] d   = stop ? l_d : m_d;
-    wire  [1:0] be  = stop ? 2'b11 : m_be;
+    wire        req = m_req && !sent;
     wire        ack = sent ? valid : req && we && ready;
     wire [15:0] mem_q = low ? q[15:0] : q[31:16];
     always @(posedge sys) begin
@@ -51,33 +48,20 @@ module top (
                .ready(ready), .valid(valid), .q(q), .cke(O_sdram_cke), .cs_n(O_sdram_cs_n), .ras_n(O_sdram_ras_n), .cas_n(O_sdram_cas_n),
                .wen_n(O_sdram_wen_n), .a(O_sdram_addr), .ba(O_sdram_ba), .dqm(O_sdram_dqm), .dq(IO_sdram_dq));
 
-    wire [87:0] cart;                                       // {pal, abroad, big, sram, sram_first, ee, 2 spare, sram_from, sram_to, ee_wires}
-    wire [15:0] pads;                                       // each SACBRLDU, high when down
-    loader pc (.clk(sys), .reset(reset), .rx(uart_rx), .tx(uart_tx), .stop(stop), .cart(cart), .pads(pads), .mem_req(l_req), .mem_we(l_we),
-               .mem_a(l_a), .mem_d(l_d), .mem_q(mem_q), .mem_ack(stop && ack));
-
-    // ---- the machine. The FM wants a while in reset ----
-    reg  [7:0] off = 0;
-    always @(posedge sys) if (reset || stop) off <= 0; else if (!off[7]) off <= off + 1'b1;
-    function [6:0] pad(input [7:0] p, input th);            // one with three buttons
-        pad = th ? {1'b1, ~p[5:0]} : {1'b0, ~p[7:6], 2'b00, ~p[1:0]};
-    endfunction
-    wire  [1:0] th;
-    wire        line_1, h40, v30, sample;
+    wire        line_1, h40, v30, sample, menu;
     wire  [9:0] px_a;
     wire [10:0] px_q;
     wire signed [15:0] left, right;
-    machine md (.clk(sys), .reset(!off[7]), .pal(cart[87]), .abroad(cart[86]), .big(cart[85]), .sram(cart[84]), .sram_first(cart[83]),
-                .ee(cart[82]), .sram_from(cart[79:57]), .sram_to(cart[55:33]), .ee_wires(cart[31:0]),
-                .mem_req(m_req), .mem_we(m_we), .mem_a(m_a), .mem_d(m_d), .mem_be(m_be), .mem_q(mem_q), .mem_ack(!stop && ack),
-                .pad1(pad(pads[15:8], th[0])), .pad2(pad(pads[7:0], th[1])), .pad_th(th),
-                .line_1(line_1), .h40(h40), .v30(v30), .px_clk(pix), .px_a(px_a), .px_q(px_q), .o_we(), .o_px(), .o_line(),
-                .sample(sample), .left(left), .right(right));
+    console all (.clk(sys), .reset(reset), .to_menu(s2), .mem_req(m_req), .mem_we(we), .mem_a(a), .mem_d(d), .mem_be(be), .mem_q(mem_q), .mem_ack(ack),
+                 .rx(uart_rx), .tx(uart_tx), .sd_clk(sd_clk), .sd_cs(sd_cs), .sd_mosi(sd_mosi), .sd_miso(sd_miso),
+                 .line_1(line_1), .h40(h40), .v30(v30), .px_clk(pix), .px_a(px_a), .px_q(px_q), .o_we(), .o_px(), .o_line(),
+                 .sample(sample), .left(left), .right(right), .menu(menu));
+    assign sd_1 = 1'b1, sd_2 = 1'b1;
     screen tv (.clk(clk), .sys(sys), .pix(pix), .hlock(hlock), .line_1(line_1), .h40(h40), .v30(v30), .px_a(px_a), .px_q(px_q),
                .sample(sample), .left(left), .right(right),
                .tmds_clk_p(tmds_clk_p), .tmds_clk_n(tmds_clk_n), .tmds_d_p(tmds_d_p), .tmds_d_n(tmds_d_n));
 
     reg [5:0] frames = 0;
     always @(posedge sys) if (line_1) frames <= frames + 1'b1;
-    assign led = ~{lock, hlock, !stop, frames[5:3]};
+    assign led = ~{lock, hlock, menu, frames[5:3]};
 endmodule

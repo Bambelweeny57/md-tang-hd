@@ -81,11 +81,20 @@ games and saves (`games/`, `.srm`, `md-touch4.cfg`): **only read it**, until the
   From switching on only about 30 games were tried, 80 to 90 frames. No sound in these runs unless `-s`. PAL and games over 4 MB: not looked at apart.
   Memory of 14 clocks or less after `as` costs the 68000 nothing; the SDRAM manages that, but for a few cycles after the VDP's copying.
 - The write that starts a copy has to end though the VDP has the bus by then, or it is done twice (Bubsy).
-- On the board (`fpga/console`): 10286 LUT4, 4058 flip-flops, 42 of 46 block RAMs, 55.2 MHz (wanted 54: little to spare). **Not yet seen running**:
-  games are to come over serial (`fpga/console/loader.v`, `tools/play.py`, simulated by `tools/test_loader.sh`), but the first byte written to
-  COM17 hangs the board's USB chip, at 115200 as well as at 2 Mbaud. Listening works. Only replugging helps; a process that waits
-  on the port cannot be stopped until then. Its firmware is 2023030621; Sipeed's newest is 2025030317 (wiki, "Update debugger"): the user decides.
-  The other way is the SD card (step 5), without the PC.
+- On the board (`fpga/console`): 10286 LUT4, 4058 flip-flops, 42 of 46 block RAMs, 55.2 MHz (wanted 54: little to spare). Runs: Sonic's title and
+  its demo of Green Hill Zone, seen through the capture card (2026-12-28), sound comes too. `tools/play.py COM20 game.md` sends a game over
+  serial at 2 Mbaud (512 KB in 3.4 s), `tools/play.py COM20 --keys` holds the buttons from the PC's keyboard.
+- The board's USB chip (BL616) hung for good at the first byte written to its serial port, until the user updated its firmware from 2023030621
+  to 2025030317 (2026-12-28, BLDevCube). Since then the ports are COM19 (JTAG side) and **COM20 (serial)**, not COM17.
+- microSD pins (Sipeed's nestang.cst): clk 83, cmd 82, dat0 84, dat1 85, dat2 80, dat3 81.
+- SD card and menu (`fpga/console`: `console.v` puts it together, `boot.v` the card's hardware, `menu.s` the program for the 68000, made into
+  `menu.hex` by `tools/menu.py` with our assembler `tools/asm68k.py`). FAT32 only, reads only: a `.srm` is loaded, not written back.
+  Works with the user's real card (2026-12-28): 512 KB in 2.5 s, 2 MB in 5.2 s, 4 MB in 8.8 s; two games read back from memory are the same as the files.
+  Pier Solar (8 MB) does not fit in memory: the menu says so. S2 brings the menu back (not tried by hand yet; `M` over serial does the same).
+  `tools/test_menu.py [names]`: card made by `tools/make_card.py`, old and new kind, bad blocks, saves, PAL; about 4 minutes for all.
+  Whole console: 10917 LUT4, 4210 flip-flops, 46 of 46 block RAMs, 57.8 MHz. The menu takes 4.7 of its 8 KB. No block RAM is left.
+  List: 14 lines 12 points apart, every other one on plane B. Not done: the whole name when it is longer than 38 letters.
+- Reading much over serial (`R`): in pieces of 4 KB, or Windows loses bytes.
 - Building `console` took 6 minutes while a test run kept the PC busy: not both at once.
 - The user's HDMI capture card ("USB3 Video", "Digital Audio Interface (USB3 Digital Audio)") passes the board's picture on to the TV and takes
   860 x 524: record with ffmpeg's dshow (`pip install --target` imageio-ffmpeg in the scratch folder). Only the card, never webcam or microphone.
