@@ -4,6 +4,7 @@
 module zbus (
     input             clk,
     input             reset,
+    input             rst,             // the 68000's RESET instruction
     // the 68000's bus cycle. sel: A00000-A0FFFF, ctl: A11100-A112FF
     input             sel, ctl, we, uds, lds,
     input      [15:1] a,
@@ -25,7 +26,7 @@ module zbus (
     input             w_ack
 );
     reg        want = 0, run = 0;                           // the 68000 wants the bus; reset is off
-    assign     chip_reset = reset || !run;
+    assign     chip_reset = reset || rst || !run;
     wire [15:0] za;
     wire [7:0] zd;
     wire       zrd, zwr, zio, busy = zrd || zwr;

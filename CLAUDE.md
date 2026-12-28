@@ -27,7 +27,7 @@ games and saves (`games/`, `.srm`, `md-touch4.cfg`): **only read it**, until the
 5. microSD and a list of games: a menu program of our own for the 68000 itself, which saves a second processor.
 6. Carrier board in KiCad.
 
-## Results so far (2026-12-27, by the PC's clock)
+## Results so far (2026-12-28, by the PC's clock)
 - Tools: yosys / nextpnr / gowin_pack work for this board. `tools/build.sh <design> [--load]`, about 15 s for a small design; variants with
   `DEFINES=... VARIANT=...` can be built side by side. Loading is by our own `tools/load.py` (FTDI's ftd2xx.dll, driver as Windows
   installs it): no Zadig, SRAM only. Writing the flash is not in it yet. `tools/listen.py COM17` reads the design's serial output (pin 69).
@@ -71,6 +71,22 @@ games and saves (`games/`, `.srm`, `md-touch4.cfg`): **only read it**, until the
 - With the YM2612 alone `fpga/mini` plays a tune: about 7800 LUT4, 41 block RAMs (4 are the demo's), 60 MHz. Board and simulation send the same checksums
   of picture and sound. `tools/test_mini.py` runs with two reset lengths: nothing may go on counting through reset.
   Heard and seen on the TV by the user. `SEED=2 tools/build.sh mini` tries another placement.
+- The whole machine (`fpga/machine`: `machine.v` buses, pads, cartridge, battery memory; `eeprom.v` serial memory), one memory port of 16 bits.
+  `tools/test_machine.py` plays games on it and in md-touch4's emulator and looks for each picture there. `-k 1500`: the emulator plays
+  1500 frames alone and our machine goes on from its state: the way to test many games (simulating is about 2 frames a second each).
+  `-l 3420`: the emulator's line length, tells timing from faults. `WHERE=1`: where pictures differ. `TRACE=n`: the VDP's copying.
+  12 frames from frame 1500, all 378 games: 362 alike. With `-l 3420` 7 of the other 16 are alike too. Left, not explained: After Burner 2, Bubsy
+  (one line), Holyfield (one line), Bart's Nightmare, WWF WrestleMania, fx_hilight-shadow (one line), and three SGDK programs that show counters.
+  The VDP test finds no difference in the first six at the same frames: it is when things happen, not the drawing.
+  From switching on only about 30 games were tried, 80 to 90 frames. No sound in these runs unless `-s`. PAL and games over 4 MB: not looked at apart.
+  Memory of 14 clocks or less after `as` costs the 68000 nothing; the SDRAM manages that, but for a few cycles after the VDP's copying.
+- The write that starts a copy has to end though the VDP has the bus by then, or it is done twice (Bubsy).
+- On the board (`fpga/console`): 10286 LUT4, 4058 flip-flops, 42 of 46 block RAMs, 55.2 MHz (wanted 54: little to spare). **Not yet seen running**:
+  games are to come over serial (`fpga/console/loader.v`, `tools/play.py`, simulated by `tools/test_loader.sh`), but the first byte written to
+  COM17 hangs the board's USB chip, at 115200 as well as at 2 Mbaud. Listening works. Only replugging helps; a process that waits
+  on the port cannot be stopped until then. Its firmware is 2023030621; Sipeed's newest is 2025030317 (wiki, "Update debugger"): the user decides.
+  The other way is the SD card (step 5), without the PC.
+- Building `console` took 6 minutes while a test run kept the PC busy: not both at once.
 - The user's HDMI capture card ("USB3 Video", "Digital Audio Interface (USB3 Digital Audio)") passes the board's picture on to the TV and takes
   860 x 524: record with ffmpeg's dshow (`pip install --target` imageio-ffmpeg in the scratch folder). Only the card, never webcam or microphone.
 - yosys: "incompatible mix of lookahead" is a single bit chosen by a variable (`high[c] <= ...`): write `high <= high ^ (1 << c)`.

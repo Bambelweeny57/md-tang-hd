@@ -25,7 +25,8 @@ module m68k (
     input             ack,
     input       [2:0] ipl,         // interrupt level, high active
     output            iack,        // one is being taken (autovector)
-    output reg        rst_out = 0  // RESET instruction
+    output reg        rst_out = 0, // RESET instruction
+    output reg        tas = 0      // this write is TAS's: the Mega Drive's memory does not take it
 );
 `include "ucode.vh"
 
@@ -364,6 +365,7 @@ module m68k (
             bc   <= u_bus == B_I2 ? 2'd2 : 2'd0;
             as   <= is_mem && !fault;
             we   <= is_wr && !fault;
+            tas  <= ir[15:6] == 10'b0100101011;
             prog <= is_pf;
             if (is_mem) begin
                 mar  <= at;

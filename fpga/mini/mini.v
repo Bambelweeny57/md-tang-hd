@@ -55,15 +55,15 @@ module mini #(
     wire [15:0] mem_q = hi ? ram_q : rom_q;
 
     m68k cpu (.clk(clk), .reset(reset), .ce(ce), .addr(addr), .as(as), .we(we), .uds(uds), .lds(lds), .d_out(dout),
-              .d_in(is_vdp ? v_q : is_z || is_ctl ? z_q : mem_q), .ack(is_vdp ? v_ack : is_z || is_ctl ? z_ack : age[1]), .ipl(ipl), .iack(iack), .rst_out());
+              .d_in(is_vdp ? v_q : is_z || is_ctl ? z_q : mem_q), .ack(is_vdp ? v_ack : is_z || is_ctl ? z_ack : age[1]), .ipl(ipl), .iack(iack), .rst_out(), .tas());
 
     wire        o_we;
     wire [19:0] o_px;
     vdp video (.clk(clk), .reset(reset), .pal(1'b0), .sel(as && is_vdp), .we(we), .a(addr[3:1]), .d(dout), .q(v_q), .ack(v_ack),
                .dma_bus(dma_bus), .m_req(m_req), .m_addr(m_addr), .m_ack(m_ack), .m_data(mem_q), .ipl(ipl), .iack(iack), .zint(zint),
-               .line_1(line_1), .o_we(o_we), .o_px(o_px), .h40(h40), .v30(v30), .px_clk(px_clk), .px_a(px_a), .px_q(px_q));
+               .line_1(line_1), .o_we(o_we), .o_px(o_px), .o_line(), .h40(h40), .v30(v30), .px_clk(px_clk), .px_a(px_a), .px_q(px_q));
 
-    zbus sound (.clk(clk), .reset(reset), .sel(as && is_z), .ctl(as && is_ctl), .we(we), .uds(uds), .lds(lds), .a(addr[15:1]), .d(dout),
+    zbus sound (.clk(clk), .reset(reset), .rst(1'b0), .sel(as && is_z), .ctl(as && is_ctl), .we(we), .uds(uds), .lds(lds), .a(addr[15:1]), .d(dout),
                 .q(z_q), .ack(z_ack), .int_(zint), .chip_reset(chip_reset), .fm_we(fm_we), .fm_a(fm_a), .fm_d(fm_d), .fm_q(fm_q),
                 .psg_we(psg_we), .w_req(w_req), .w_we(), .w_a(), .w_d(), .w_q(8'hff), .w_ack(w_req));     // nothing in the window here
     wire signed [16:0] fm_l, fm_r;

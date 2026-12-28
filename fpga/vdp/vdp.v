@@ -35,6 +35,7 @@ module vdp #(
     output            line_1,          // for a clock: line 1 begins
     output            o_we,            // the pixels as they go in, for tests
     output     [19:0] o_px,
+    output      [8:0] o_line,
     output            h40,
     output            v30,
     input             px_clk,          // reading it: {brightness, B, G, R}, a clock later
@@ -330,6 +331,7 @@ module vdp #(
     (* ram_style = "block" *) reg [10:0] out [0:1023];
     always @(posedge clk) if (o_we) out[{line[0], o_x}] <= o_d;
     assign o_px   = {o_x, o_d};
+    assign o_line = line;
     assign line_1 = h_end && line_n == 1;
     always @(posedge px_clk) px_q <= out[px_a];
 endmodule
