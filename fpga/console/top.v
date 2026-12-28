@@ -1,9 +1,12 @@
 // The Mega Drive on the Tang Nano 20K: machine.v, its memory in the SDRAM, picture and sound over HDMI.
-// Games come from the SD card, or from the PC over serial; so do the buttons until there are pads: tools/play.py
+// Games come from the SD card, or from the PC over serial; so do buttons, besides the pads: tools/play.py. Wires: README.md
 module top (
     input        clk,                  // 27 MHz crystal
     output [5:0] led,
     input        s2,                   // back to the menu
+    input        menu_n,               // the same, a switch to ground
+    input  [5:0] pad1, pad2,           // low when pressed: {pin 9, 6, 4, 3, 2, 1} of the connector
+    output [1:0] pad_th,               // pin 7
     input        uart_rx,
     output       uart_tx,
     output       sd_clk, sd_cs, sd_mosi, sd_1, sd_2,
@@ -52,7 +55,7 @@ module top (
     wire  [9:0] px_a;
     wire [10:0] px_q;
     wire signed [15:0] left, right;
-    console all (.clk(sys), .reset(reset), .to_menu(s2), .mem_req(m_req), .mem_we(we), .mem_a(a), .mem_d(d), .mem_be(be), .mem_q(mem_q), .mem_ack(ack),
+    console all (.clk(sys), .reset(reset), .to_menu(s2 || !menu_n), .pin1(pad1), .pin2(pad2), .pad_th(pad_th), .mem_req(m_req), .mem_we(we), .mem_a(a), .mem_d(d), .mem_be(be), .mem_q(mem_q), .mem_ack(ack),
                  .rx(uart_rx), .tx(uart_tx), .sd_clk(sd_clk), .sd_cs(sd_cs), .sd_mosi(sd_mosi), .sd_miso(sd_miso),
                  .line_1(line_1), .h40(h40), .v30(v30), .px_clk(pix), .px_a(px_a), .px_q(px_q), .o_we(), .o_px(), .o_line(),
                  .sample(sample), .left(left), .right(right), .menu(menu));

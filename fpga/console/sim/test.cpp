@@ -1,6 +1,7 @@
 // The console with an SD card made of a file:  test card frames kind [frame:buttons:length | shot=frame ...]
 // kind: 0 an old card that counts in bytes, 1 a new one, 2 none; 3 as 1, but every 50th block comes wrong
-// Buttons: SACBRLDU. Prints what comes over serial; writes shot_<frame>.ppm, and at the end memory.bin
+// Buttons: SACBRLDU, times 256 for pad 2; from the PC, or with PINS=1 from pads on the connectors. MENU=frame:ms presses
+// the menu switch (by the clock: no frames pass while it is held). Prints what comes over serial; writes shot_<frame>.ppm, and at the end memory.bin
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -84,7 +85,12 @@ int main(int argc, char **argv)
     if (!card.f) return 2;
     for (auto &x : mem) x = 0xdead;
     t = new Vconsole;
-    t->reset = 1; t->rx = 1; t->sd_miso = 1;
+    t->reset = 1; t->rx = 1; t->sd_miso = 1; t->pin1 = t->pin2 = 63;
+    const bool pins = getenv("PINS");
+    int menu_at = -1, menu_ms = 0, held = 0;
+    long pressed = 0;
+    if (getenv("MENU")) sscanf(getenv("MENU"), "%d:%d", &menu_at, &menu_ms);
+    std::deque<int> select(10, 3);
     int n = 0, line = 0, wait = 0, refresh = 0, blackout = 0;
     static const uint8_t level[15] = { 0, 29, 52, 70, 87, 101, 116, 130, 144, 158, 172, 187, 206, 228, 255 };
     static uint32_t past[24];
@@ -108,6 +114,18 @@ int main(int argc, char **argv)
         miso.push_back(card.tick(t->sd_clk, t->sd_cs, t->sd_mosi));     // the card takes its time: 37 ns
         miso.pop_front();
         t->sd_miso = miso.front();
+        select.push_back(t->pad_th);                                     // a pad's chip and cable: 185 ns
+        const int th = select.front();
+        select.pop_front();
+        if (pins) {
+            auto pad = [](int b, bool high) { return ~(high ? b & 63 : (b >> 6 & 3) << 4 | 12 | (b & 3)) & 63; };
+            t->pin1 = pad(held & 255, th & 1);
+            t->pin2 = pad(held >> 8, th & 2);
+        }
+        // the switch: a wire that shakes for a moment every frame, and the real press
+        const bool press = menu_at >= 0 && n >= menu_at && pressed < menu_ms * 54000L;
+        pressed += press;
+        t->to_menu = press || (menu_at >= 0 && line == 50);
         t->clk = 0; t->eval();
         if (R(tx_send)) { putchar(R(tx_d)); fflush(stdout); }
         if (t->o_we && (t->o_px >> 11) < 320 && t->o_line < 240) pic[t->o_line][t->o_px >> 11] = t->o_px & 2047;
@@ -130,7 +148,8 @@ int main(int argc, char **argv)
                         fclose(f);
                     }
                 }
-                R(pc__DOT__pads) = v << 8;
+                R(pc__DOT__pads) = pins ? 0 : (v & 255) << 8 | v >> 8;
+                held = v;
                 if (getenv("PC")) printf("[%d: pc %06x bus %06x]\n", n, R(md__DOT__cpu__DOT__pc), R(md__DOT__c_addr) << 1);
             }
         }

@@ -105,8 +105,10 @@ games and saves (`games/`, `.srm`, `md-touch4.cfg`): **only read it**, until the
 
 ## Carrier board (ideas)
 - First on the user's breadboard (their offer, 2026-12-28): two 9 pin D connectors and a switch for the menu. Idea: pads on 3.3 V, so without
-  level shifters (never 5 V: the FPGA's pins do not take it). The wire list is in README.md; not wired yet, and
-  `console.v` does not read the pads yet (`pad()` there makes them from the serial buttons; the menu switch is low when pressed, S2 high).
+  level shifters (never 5 V: the FPGA's pins do not take it). The wire list is in README.md; not wired yet.
+  `console.v` reads the pads, together with the PC's buttons (a pad of the PC's is only there once one of its buttons was used), and the menu
+  switch or S2 after 5 ms. `tools/test_menu.py pads "pads pc" switch` tests it with a pad's chip in simulation. In the flash since 2026-12-28.
+  With pads: 10814 LUT4, 57.9 MHz. Pads with six buttons: not looked at.
 - Header pins measured with weak pulls up and down (2026-12-28, HDMI running): free 25, 27 to 31, 41, 42, 48, 73, 74, 77. Held high 26, 49, 52, 53, 71,
   72, 76, 86; held low 75. SNESTang drives 26 and 72 and reads 71 on this board; 76 and 86 are not known, so not used.
 - Two DE-9 plugs (male, as on the console), 7 signals each. The pads run on 5 V and the FPGA's pins are not 5 V tolerant: 74LVC245s at
