@@ -30,7 +30,7 @@ games and saves (`games/`, `.srm`, `md-touch4.cfg`): **only read it**, until the
 ## Results so far (2026-12-28, by the PC's clock)
 - Tools: yosys / nextpnr / gowin_pack work for this board. `tools/build.sh <design> [--load]`, about 15 s for a small design; variants with
   `DEFINES=... VARIANT=...` can be built side by side. Loading is by our own `tools/load.py` (FTDI's ftd2xx.dll, driver as Windows
-  installs it): no Zadig, SRAM only. Writing the flash is not in it yet. `tools/listen.py COM17` reads the design's serial output (pin 69).
+  installs it): no Zadig. `tools/load.py --flash build/console.fs` writes the flash, reads it back and restarts from it (20 s). `tools/listen.py COM17` reads the design's serial output (pin 69).
 - SDRAM (`fpga/common/sdram.v`, `fpga/sdram`): all 8 MB good at 54 and 108 MHz, CL2, 8 clocks per word. Clock from the PLL's CLKOUTP, phase
   steps of 22.5 degrees, word taken 3 clocks after RD (LATE = 1). Good phases: 54 MHz 5 to F and 0; 108 MHz only A, B, C (about 1.7 ns).
   B at both, held for 48 and 32 passes without an error. The window can move with place and route: sweep again in the real design.
@@ -94,6 +94,8 @@ games and saves (`games/`, `.srm`, `md-touch4.cfg`): **only read it**, until the
   `tools/test_menu.py [names]`: card made by `tools/make_card.py`, old and new kind, bad blocks, saves, PAL; about 4 minutes for all.
   Whole console: 10917 LUT4, 4210 flip-flops, 46 of 46 block RAMs, 57.8 MHz. The menu takes 4.7 of its 8 KB. No block RAM is left.
   List: 14 lines 12 points apart, every other one on plane B. Not done: the whole name when it is longer than 38 letters.
+- The console is in the board's flash since 2026-12-28 and starts from it (restarted over JTAG; a real power-on is for the user to report).
+  What was there before: `C:/Users/jon/Downloads/tang-nano-20k-usb-firmware/flash-before-md-tang-hd.bin`; `tools/load.py --restore` puts it back.
 - Reading much over serial (`R`): in pieces of 4 KB, or Windows loses bytes.
 - Building `console` took 6 minutes while a test run kept the PC busy: not both at once.
 - The user's HDMI capture card ("USB3 Video", "Digital Audio Interface (USB3 Digital Audio)") passes the board's picture on to the TV and takes
@@ -102,6 +104,11 @@ games and saves (`games/`, `.srm`, `md-touch4.cfg`): **only read it**, until the
 - yosys: no `final`, `expect` as names, one `output reg x = 1` per line, declare before use for iverilog.
 
 ## Carrier board (ideas)
+- First on the user's breadboard (their offer, 2026-12-28): two 9 pin D connectors and a switch for the menu. Idea: pads on 3.3 V, so without
+  level shifters (never 5 V: the FPGA's pins do not take it). The wire list is in README.md; not wired yet, and
+  `console.v` does not read the pads yet (`pad()` there makes them from the serial buttons; the menu switch is low when pressed, S2 high).
+- Header pins measured with weak pulls up and down (2026-12-28, HDMI running): free 25, 27 to 31, 41, 42, 48, 73, 74, 77. Held high 26, 49, 52, 53, 71,
+  72, 76, 86; held low 75. SNESTang drives 26 and 72 and reads 71 on this board; 76 and 86 are not known, so not used.
 - Two DE-9 plugs (male, as on the console), 7 signals each. The pads run on 5 V and the FPGA's pins are not 5 V tolerant: 74LVC245s at
   3.3 V for the 12 inputs, as in zx-tang-hd; a 74HCT part at 5 V to drive the two TH lines.
 - Pin budget to be checked first: header pins are shared with the LCD connector and other parts on the board. Get Sipeed's schematic.
