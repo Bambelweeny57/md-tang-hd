@@ -2,10 +2,11 @@
 
   python tools/load.py                 # only read the chip's ID and status
   python tools/load.py build/x.fs      # load it: lasts until power-off
+  python tools/load.py --flash build/x.fs   # into the flash: starts by itself from then on
+  python tools/load.py --save flash.bin     # the whole flash into a file (--restore puts one back)
 
 openFPGALoader wants the board's USB interface 0 on WinUSB (Zadig). This uses
-ftd2xx.dll instead, so the driver Windows picks by itself will do. It never
-touches the board's flash.
+ftd2xx.dll instead, so the driver Windows picks by itself will do.
 """
 import ctypes
 import sys
@@ -16,9 +17,13 @@ IDCODE_GW2A18 = 0x0000081B
 NOOP, ERASE_SRAM, XFER_DONE, READ_IDCODE = 0x02, 0x05, 0x09, 0x11
 INIT_ADDR, CONFIG_ENABLE, XFER_WRITE = 0x12, 0x15, 0x17
 CONFIG_DISABLE, READ_STATUS = 0x3A, 0x41
+SPI_MODE, RELOAD = 0x16, 0x3C
 
 ST_CRC_ERROR, ST_BAD_COMMAND, ST_ID_FAIL, ST_TIMEOUT = 1, 2, 4, 8
 ST_ERASED, ST_EDIT_MODE, ST_DONE = 1 << 5, 1 << 7, 1 << 13
+
+
+MIRROR = bytes(int(f"{i:08b}"[::-1], 2) for i in range(256))
 
 
 class Jtag:
@@ -99,6 +104,20 @@ class Jtag:
             self.write(bytes([0x19, (len(part) - 1) & 255, (len(part) - 1) >> 8]) + part)
         self.write(bytes([0x1B, 6, last, 0x4B, 2, 0b011 | (last & 0x80)]))
 
+    def spi(self, out, n=0):
+        """To the flash chip, through the FPGA (which must be erased): out, then n bytes back."""
+        self.command(SPI_MODE)
+        self.tms(0b010101, 6)                               # to Shift-DR by way of Exit2-DR
+        data = out.translate(MIRROR) + bytes(n + 2 if n else 0)
+        body, last, back = data[:-1], data[-1], bytearray()
+        for i in range(0, len(body), 2048):
+            part = body[i:i + 2048]
+            self.write(bytes([0x39 if n else 0x19, (len(part) - 1) & 255, (len(part) - 1) >> 8]) + part + (b"\x87" if n else b""))
+            if n: back += self.read(len(part))
+        self.write(bytes([0x1B, 6, last, 0x4B, 2, 0b011 | (last & 0x80)]))
+        # what comes back is a bit late
+        return ((int.from_bytes(back, "little") >> 1).to_bytes(len(back), "little")[len(out):len(out) + n]).translate(MIRROR)
+
     def close(self):
         self.d.FT_SetBitMode(self.h, 0, 0)
         self.d.FT_Close(self.h)
@@ -111,21 +130,87 @@ def wait(jtag, bit, what):
             sys.exit(f"timed out: {what}, status {status:08x}")
 
 
-def load(jtag, path):
+def bitstream(path):
+    """The file's bits, left to right, the first in bit 7"""
     with open(path) as f:
         bits = "".join(s.strip() for s in f if not s.startswith("//"))
     bits += "1" * (-len(bits) % 8)
-    # The file's bits go out left to right, and the MPSSE sends bit 0 first
-    data = int(bits[::-1], 2).to_bytes(len(bits) // 8, "little")
+    return int(bits, 2).to_bytes(len(bits) // 8, "big")
 
+
+def erase(jtag):
     jtag.command(CONFIG_ENABLE)
     wait(jtag, ST_EDIT_MODE, "enabling configuration")
     jtag.command(ERASE_SRAM)
     jtag.command(NOOP)
     time.sleep(0.01)
     wait(jtag, ST_ERASED, "erasing")
-    for c in (XFER_DONE, NOOP, CONFIG_DISABLE, NOOP, CONFIG_ENABLE):
+    for c in (XFER_DONE, NOOP, CONFIG_DISABLE, NOOP):
         jtag.command(c)
+
+
+def flash_ready(jtag, what, seconds):
+    end = time.time() + seconds
+    while jtag.spi(b"\x05", 1)[0] & 1:
+        if time.time() > end:
+            sys.exit(f"the flash does not finish: {what}")
+
+
+def flash_open(jtag):
+    """The size of the flash chip, in bytes. The design that runs stops."""
+    erase(jtag)
+    if jtag.read32(READ_STATUS) & ST_DONE:
+        sys.exit("the FPGA was not erased: nothing done")
+    jtag.spi(b"\xab")                                       # wake up
+    time.sleep(0.001)
+    ident = jtag.spi(b"\x9f", 3)
+    if ident != jtag.spi(b"\x9f", 3) or ident[0] in (0, 255) or not 20 <= ident[2] <= 24:
+        sys.exit(f"no flash chip known: {ident.hex()}")
+    status = jtag.spi(b"\x05", 1)[0]
+    print(f"flash chip {ident.hex()}, {1 << ident[2] - 20} MB, status {status:02x}")
+    return 1 << ident[2], status
+
+
+def flash_read(jtag, at, n):
+    return b"".join(jtag.spi(b"\x03" + a.to_bytes(3, "big"), min(65536, at + n - a)) for a in range(at, at + n, 65536))
+
+
+def flash_write(jtag, data):
+    size, status = flash_open(jtag)
+    if len(data) > size:
+        sys.exit("too long for the flash: nothing done")
+    if status & 0x7C:
+        sys.exit("the flash is write protected: nothing done")
+    for at in range(0, len(data), 65536):
+        jtag.spi(b"\x06")
+        jtag.spi(b"\xd8" + at.to_bytes(3, "big"))
+        flash_ready(jtag, "erasing", 5)
+    for at in range(0, len(data), 256):
+        page = data[at:at + 256]
+        if page.strip(b"\xff"):
+            jtag.spi(b"\x06")
+            jtag.spi(b"\x02" + at.to_bytes(3, "big") + page)
+            flash_ready(jtag, "writing", 1)
+    back = flash_read(jtag, 0, len(data))
+    if back != data:
+        sys.exit(f"WRONG: {sum(a != b for a, b in zip(back, data))} bytes of the flash differ")
+    print(f"flash: {len(data)} bytes written and read back the same")
+
+
+def restart(jtag):
+    """From the flash, as when switched on"""
+    jtag.command(RELOAD)
+    jtag.command(NOOP)
+    end = time.time() + 10
+    while not (status := jtag.read32(READ_STATUS)) & ST_DONE and time.time() < end:
+        time.sleep(0.1)
+    print(f"started from the flash: {'yes' if status & ST_DONE else 'NO'}, status {status:08x}")
+
+
+def load(jtag, path):
+    data = bitstream(path).translate(MIRROR)                # the MPSSE sends bit 0 first
+    erase(jtag)
+    jtag.command(CONFIG_ENABLE)
     wait(jtag, ST_EDIT_MODE, "enabling configuration")
     jtag.command(INIT_ADDR)
     jtag.command(XFER_WRITE)
@@ -149,8 +234,24 @@ def main():
               f"status {jtag.read32(READ_STATUS):08x}")
         if idcode != IDCODE_GW2A18:
             sys.exit("not a GW2A-18: nothing done")
-        if len(sys.argv) > 1:
+        if len(sys.argv) == 3 and sys.argv[1] == "--save":
+            data = flash_read(jtag, 0, flash_open(jtag)[0])
+            with open(sys.argv[2], "xb") as f:              # never over another
+                f.write(data)
+            print(f"saved {len(data)} bytes")
+            restart(jtag)
+        elif len(sys.argv) == 3 and sys.argv[1] in ("--flash", "--restore"):
+            if sys.argv[1] == "--flash":
+                data = bitstream(sys.argv[2])
+            else:
+                with open(sys.argv[2], "rb") as f:
+                    data = f.read()
+            flash_write(jtag, data)
+            restart(jtag)
+        elif len(sys.argv) == 2 and not sys.argv[1].startswith("-"):
             load(jtag, sys.argv[1])
+        elif len(sys.argv) > 1:
+            sys.exit(__doc__)
     finally:
         jtag.close()
 
